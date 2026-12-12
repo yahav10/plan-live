@@ -169,6 +169,37 @@ Task sections with unfinished steps get a **Run** button. Click it, read the con
 
 Runs travel the same loop as comments, so the watcher must be running (the confirm tells you if it is not), and Claude Code still asks permission before running anything that needs it. Only plan edits come back as diffs to accept or reject; code Claude writes elsewhere is not shown on the page.
 
+### Optional completion contracts
+
+For a complex task, list the outcomes you need and decide how to check each one before starting. For example, partway through a deployment check the plan might read
+
+```md
+### Task 3: Check the deployment
+- [x] Publish the build
+
+#### Acceptance criteria
+- [x] English homepage loads
+- [ ] Hebrew homepage loads
+- [ ] Hebrew navigation reads right to left
+
+#### Evidence
+- English homepage loads: GET /en returned HTTP 200 and displayed the English title
+```
+
+Use unique labels without colons. Repeat each label exactly in an evidence bullet, followed by a colon, a space and the observed result. **Run** asks Claude to verify each criterion and record proof before checking it off. If verification fails or cannot run, Claude stops and reports why.
+
+Expand **Verification** on a task card to inspect each result. Its count includes only checked criteria with matching evidence. The main progress bar still counts all checked boxes. Neither count can establish that a result is accurate or current.
+
+Choose **Verify**, confirm, then press **Apply** to ask Claude to recheck the current work. This works even when every box is checked. Claude is instructed to update only the acceptance checkboxes and evidence in the plan, leaving implementation steps alone. Each task can have one outstanding Run or Verify request at a time.
+
+### Completion receipts
+
+When Claude resolves a Run or Verify request, Plan Live saves a dated snapshot in the plan's local `.review.json` file. Expand a receipt on the task card to see the recorded steps, criteria, evidence and resolution note. A partial receipt means some steps were unchecked or evidence was missing. A task without a contract can have a completion receipt based on checkboxes alone.
+
+**Compare now** checks the current checklist, evidence and Git revision against that snapshot. It does not rerun tests. Use **Verify** for fresh results. **Markdown** and **JSON** download a single receipt. Review notes and evidence for sensitive information before sharing.
+
+Git is optional. Plan Live reads local status from the repository containing the plan at resolution time, excluding its review file. Plans outside a repository still get receipts. A dirty working tree means the commit alone cannot reproduce the workspace. Cached upstream information cannot confirm delivery. Plan Live does not fetch, commit or push. Receipts record reported results and do not independently attest which code was tested.
+
 ## Progress at a glance
 
 The top of the page shows where the plan stands, not just how much is done: a progress bar with the step count, four tiles (**Done**, **In progress**, **Blocked**, **To do**) that list their task numbers and jump to the first task of that kind when clicked, and a **Now** bar naming the current task with a **Focus** button.

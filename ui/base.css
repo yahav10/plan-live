@@ -449,3 +449,25 @@ button.pill:active, .tbtn:active, .ibtn:active, .jrow:active, .menu button:activ
   .hero { break-after: avoid; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Task verification */
+.verification { display: flex; align-items: start; gap: 10px; margin: 12px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--accent-soft); }
+.verification details { flex: 1; min-width: 0; font-size: 14px; }
+.verification summary { cursor: pointer; padding: 6px 0; font-weight: 600; }
+.verification b { color: var(--accent); font: 600 13px var(--font-mono); }
+.verification progress { accent-color: var(--accent); width: min(30%, 140px); height: 8px; margin-left: 8px; vertical-align: middle; }
+.verification ul { list-style: none; margin: 6px 0 0; padding: 0; }
+.verification li { border-top: 1px solid var(--line); padding: 9px 0; overflow-wrap: anywhere; }
+.verification li span { display: block; color: var(--muted); font-size: 12px; }
+.verification li p { margin: 4px 0 0; }
+@media (max-width: 600px) {
+  .verification progress { display: block; width: 100%; margin: 6px 0 0; }
+}
+@media print { .verification { display: none; } }
+
+.receipts details { margin-block: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; overflow-wrap: anywhere; }
+.receipts summary { cursor: pointer; font-weight: 600; }
+.receipts pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.6 var(--font-mono); }
+.receipts .btn { margin-top: 4px; }
+.receipts [role=status]:empty { display: none; }
+@media print { .receipts .btn { display: none; } }

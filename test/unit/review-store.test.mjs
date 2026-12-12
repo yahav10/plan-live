@@ -131,3 +131,11 @@ test('a run request needs no body, defaults one, and only one can be open per se
   assert.equal(s.addComment({ anchor: { sectionId: 'a' }, kind: 'run' }).kind, 'run', 'a finished run can be requested again');
   assert.ok(b.commentIds.includes(r.id));
 });
+
+test('Verify and Run cannot overlap on a section', () => {
+  const store = createStore(plan);
+  const anchor = { sectionId: 'deploy' };
+  const request = kind => store.addComment({ anchor, kind });
+  assert.equal(request('verify').body, 'Verify acceptance criteria');
+  for (const kind of ['verify', 'run']) assert.throws(() => request(kind), err => err.code === 409);
+});

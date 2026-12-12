@@ -1,6 +1,7 @@
+import { renderReceipts } from './receipts.mjs';
 import { esc, inline, hashStr } from '../lib.mjs';
 import { icon } from '../icons.mjs';
-import { renderRunButton } from './run.mjs';
+import { renderRunButton, renderVerification } from './run.mjs';
 import { renderImage, renderEmbed } from './media.mjs';
 import { taskStatuses, foldedSections, STATUS_LABEL } from './status.mjs';
 import { renderTableRows } from './phone.mjs';
@@ -57,6 +58,14 @@ export function renderSections({ plan, review, fold = {}, trusted = new Set() },
   const graphHtml = visual?.graph?.(model) ?? '';
   const statuses = taskStatuses(model), { byId } = statuses;
   const folded = foldedSections(statuses, comments, fold);
+  const receipts = new Map();
+  for (const comment of comments) {
+    const receipt = comment.resolution?.receipt;
+    if (!receipt) continue;
+    const id = comment.anchor.sectionId;
+    if (!receipts.has(id)) receipts.set(id, []);
+    receipts.get(id).unshift(receipt);
+  }
   const cards = model.sections.map((s, n) => {
     const count = openCount(comments, c => c.anchor.sectionId === s.id && !c.anchor.taskId);
     const t = byId.get(s.id);
@@ -64,7 +73,7 @@ export function renderSections({ plan, review, fold = {}, trusted = new Set() },
     const foldable = t?.status === 'done';
     const fl = foldable ? ` data-act="fold" data-sec="${esc(s.id)}" aria-expanded="${!folded.has(s.id)}"` : '';
     return `<section class="card${folded.has(s.id) ? ' folded' : ''}" id="${esc(s.id)}" data-sec="${esc(s.id)}"><h2 data-n="${String(n + 1).padStart(2, '0')}"${fl}>${inline(s.heading)}${hcount}${badge(count)}${renderRunButton({ model, sectionId: s.id, comments })}</h2>`
-      + `${t ? renderTaskMeta(t) : ''}${s.blocks.map((b, i) => renderBlock(b, ctxFor(s.id, i))).join('')}</section>`;
+      + `${t ? renderTaskMeta(t) : ''}${renderVerification(s, comments)}${renderReceipts(receipts.get(s.id) ?? [])}${s.blocks.map((b, i) => renderBlock(b, ctxFor(s.id, i))).join('')}</section>`;
   }).join('');
   return introHtml + graphHtml + cards;
 }

@@ -37,7 +37,24 @@ export function formatBatch({ batch, comments, plan, cli, model, lineCount = 0 }
       const r = c.orphaned ? null : ranges.byId.get(c.anchor.sectionId);
       out.push(r ? `  context: lines ${r[0]}-${r[1]}` : '  context: not found, read the whole plan');
     }
-    if (c.kind === 'run') {
+    if (c.kind === 'run' || c.kind === 'verify') {
+      const contract = !c.orphaned && model?.sections.find(section => section.id === c.anchor.sectionId)?.contract;
+      if (c.kind === 'verify') {
+        out.push('  Verification only. Never execute implementation steps or modify project files. Only update acceptance checkboxes and evidence in this plan. If the task or criteria have disappeared, decline.');
+        if (!contract) {
+          out.push('  Missing contract. Decline this request without making changes.', '');
+          continue;
+        }
+      }
+      if (contract) {
+        const missing = contract.criteria.filter(item => !item.evidence).map(item => item.line);
+        out.push('  Verify every acceptance criterion against the current work, including checked items. Record observed proof under #### Evidence as "- Exact criterion label: result" before ticking each criterion. Stop and decline if verification fails or is unavailable.');
+        if (missing.length) out.push(`  Evidence missing for criteria on lines ${missing.join(', ')}.`);
+      }
+      if (c.kind === 'verify') {
+        out.push('');
+        continue;
+      }
       out.push('  Execute this section: work through its unchecked steps in order, tick each checkbox in the plan as you finish it, and stop at the first step you cannot complete (say why in the resolve note).', '');
       continue;
     }

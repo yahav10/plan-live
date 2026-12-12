@@ -86,3 +86,23 @@ test('a run request tells Claude to execute the section and tick the boxes, with
   assert.match(t, /stop at the first step you cannot complete/);
   assert.ok(!t.includes('> Run this section'), 'the default body is not echoed as a quote');
 });
+
+test('only a run with criteria asks for evidence, including checked items missing proof', async () => {
+  const { parse } = await import('../../server/parse.mjs');
+  const model = parse('### Task 1: Deploy\n#### Acceptance criteria\n- [x] English\n- [x] Hebrew\n- [ ] RTL\n#### Evidence\n- English: HTTP 200\n### Task 2: Cleanup\n- [ ] Clean');
+  const render = section => formatBatch({
+    batch: { id: 'b', commentIds: ['r'] }, plan: 'plan.md', cli: 'cli', model,
+    comments: [{ id: 'r', kind: 'run', anchor: { sectionId: section.id } }],
+  });
+  assert.match(render(model.sections[0]), /Evidence missing for criteria on lines 4, 5\./);
+  assert.doesNotMatch(render(model.sections[1]), /Evidence missing/);
+});
+
+test('Verify declines a vanished contract without issuing work instructions', () => {
+  const text = formatBatch({
+    batch: { id: 'b', commentIds: ['v'] }, plan: 'plan.md', cli: 'cli',
+    comments: [{ id: 'v', kind: 'verify', anchor: { sectionId: 'missing' }, orphaned: true }],
+  });
+  assert.match(text, /Missing contract. Decline/);
+  assert.doesNotMatch(text, /Execute this section/);
+});

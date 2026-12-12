@@ -216,3 +216,32 @@ test('an alert is still a callout and a quote right after it is its own block', 
 test('a quote line inside a code fence stays code', () => {
   assert.deepEqual(parse('## A\n```\n> not a quote\n```\n').sections[0].blocks.map(b => b.type), ['code']);
 });
+
+test('completion contracts link evidence by label within a numbered task', () => {
+  const model = parse(`### Task 1: Deploy
+- [x] Publish
+#### Acceptance criteria
+- [x] English homepage loads
+- [ ] Hebrew homepage loads
+- [x] RTL layout renders
+#### Evidence
+- Hebrew homepage loads: HTTP 200
+- English homepage loads: curl returned 200
+- RTL layout renders:
+#### Notes
+- RTL layout renders: unrelated
+### Task 2: Check
+#### Evidence
+- RTL layout renders: screenshot.png`);
+  const [deploy, check] = model.sections;
+  assert.deepEqual(deploy.progress, { done: 3, total: 4 });
+  assert.deepEqual(deploy.contract.criteria.map(c => [c.line, c.evidence, c.checked]), [
+    [4, 'curl returned 200', true], [5, 'HTTP 200', false], [6, null, true],
+  ]);
+  assert.equal(check.contract, undefined);
+});
+
+test('ordinary checklists, fenced examples and non-task sections stay unchanged', () => {
+  const model = parse('## Notes\n#### Acceptance criteria\n- [ ] note\n### Task 1: Example\n~~~\n#### Acceptance criteria\n~~~\n- [ ] work');
+  assert.ok(model.sections.every(section => !section.contract));
+});

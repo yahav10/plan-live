@@ -53,10 +53,10 @@ export function createStore(planPath, { now = () => new Date().toISOString() } =
 
     addComment({ anchor, kind = 'comment', body, replacement } = {}) {
       if (!anchor?.sectionId) throw new StoreError(400, 'anchor.sectionId is required');
-      if (!['comment', 'suggestion', 'run'].includes(kind)) throw new StoreError(400, 'kind must be comment|suggestion|run');
-      if (kind === 'run') {
-        if (state.comments.some(c => c.kind === 'run' && c.anchor.sectionId === anchor.sectionId && (c.status === 'draft' || c.status === 'queued'))) throw new StoreError(409, 'this section is already queued to run');
-        body = String(body ?? '').trim() || 'Run this section';
+      if (!['comment', 'suggestion', 'run', 'verify'].includes(kind)) throw new StoreError(400, 'kind must be comment|suggestion|run|verify');
+      if (kind === 'run' || kind === 'verify') {
+        if (state.comments.some(c => (c.kind === 'run' || c.kind === 'verify') && c.anchor.sectionId === anchor.sectionId && (c.status === 'draft' || c.status === 'queued'))) throw new StoreError(409, 'this section already has a Run or Verify request');
+        body = kind === 'verify' ? 'Verify acceptance criteria' : String(body ?? '').trim() || 'Run this section';
       } else if (!String(body ?? '').trim()) throw new StoreError(400, 'body is required');
       const c = { id: rid('c'), anchor, kind, body: String(body).trim(), status: 'draft', orphaned: false, createdAt: now() };
       if (kind === 'suggestion') c.replacement = String(replacement ?? '');
@@ -92,12 +92,13 @@ export function createStore(planPath, { now = () => new Date().toISOString() } =
       save();
       return b;
     },
-    resolve(commentId, status, note = '') {
+    resolve(commentId, status, note = '', receipt) {
       if (!['resolved', 'declined'].includes(status)) throw new StoreError(400, 'status must be resolved|declined');
       const c = comment(commentId);
       if (c.status !== 'queued') throw new StoreError(409, `comment ${commentId} is ${c.status}, not queued`);
       c.status = status;
       c.resolution = { note: String(note), at: now() };
+      if (receipt) c.resolution.receipt = { ...receipt, id: c.id, kind: c.kind, ...c.resolution };
       const b = state.batches.find(x => x.commentIds.includes(commentId));
       let batchDone = null;
       if (b && b.commentIds.every(id => comment(id).status !== 'queued')) { b.status = 'done'; batchDone = b; }

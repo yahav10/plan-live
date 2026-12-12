@@ -96,6 +96,32 @@ export function parse(markdown) {
   }
 }
 
+function completionContract(blocks) {
+  const criteria = [];
+  const evidence = new Map();
+  const labels = new Map();
+  let heading = '';
+  for (const block of blocks) {
+    if (block.type === 'heading') heading = block.level === 4 ? block.text.toLowerCase() : '';
+    if (block.type !== 'list') continue;
+    for (const item of block.items) {
+      const label = item.text.trim();
+      if (heading === 'acceptance criteria' && item.task) {
+        labels.set(label, (labels.get(label) ?? 0) + 1);
+        criteria.push({ label, line: item.line, checked: item.task.checked });
+      } else if (heading === 'evidence' && !item.task) {
+        const match = label.match(/^([^:]+):\s+(.+)$/);
+        if (match) evidence.set(match[1].trim(), match[2]);
+      }
+    }
+  }
+  if (!criteria.length) return;
+  for (const criterion of criteria) {
+    criterion.evidence = labels.get(criterion.label) === 1 ? evidence.get(criterion.label) ?? null : null;
+  }
+  return { criteria };
+}
+
 function parseUnsafe(markdown) {
   const { lines } = splitLines(markdown);
   const model = { title: '', meta: { eyebrow: '', fields: [] }, preamble: [], sections: [], tasks: [], graph: { nodes: [], edges: [] }, progress: { done: 0, total: 0 } };
@@ -216,6 +242,8 @@ function parseUnsafe(markdown) {
   const keys = new Set(nodes.map(n => n.key));
   for (const s of model.sections) {
     if (!s.node) continue;
+    const contract = completionContract(s.blocks);
+    if (contract) s.contract = contract;
     for (const m of sectionText(s).matchAll(REF)) {
       for (const n of m[1].match(/\d+/g)) {
         const from = 'T' + n;

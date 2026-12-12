@@ -10,7 +10,7 @@ export function anchorLabel(anchor, model) {
 
 const diff = (minus, plus) => `<div class="diff">${minus.map(l => `<div class="del">- ${esc(l)}</div>`).join('')}${plus.map(l => `<div class="add">+ ${esc(l)}</div>`).join('')}</div>`;
 
-const KIND_LABEL = { suggestion: 'Suggestion', run: `${icon('play', 11)} Run` };
+const KIND_LABEL = { verify: `${icon('check', 12)} Verify`, suggestion: 'Suggestion', run: `${icon('play', 11)} Run` };
 
 function commentCard(c, model, { editable = false } = {}) {
   const suggestion = c.kind === 'suggestion' ? diff([c.anchor.quote ?? ''], [c.replacement ?? '']) : '';

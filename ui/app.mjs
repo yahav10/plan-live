@@ -1,3 +1,4 @@
+import { receiptMarkdown } from './components/receipts.mjs';
 import { api, toast, esc, modLabel, hashStr } from './lib.mjs';
 import { icon } from './icons.mjs';
 import { renderKeys } from './components/keys.mjs';
@@ -652,19 +653,43 @@ function openKeys() {
   dlg.showModal();
 }
 
-async function openRunConfirm(sectionId) {
+async function receiptAction(button) {
+  const panel = button.closest('[data-receipt]');
+  const status = panel.querySelector('[role=status]');
+  try {
+    const record = state.review.comments.find(item => item.id === panel.dataset.receipt)?.resolution?.receipt;
+    if (!record) throw new Error('Receipt unavailable. Refresh this plan.');
+    if (button.dataset.act === 'compare-receipt') {
+      status.textContent = 'Comparing…';
+      const result = await api('GET', `/api/receipts/${encodeURIComponent(record.id)}/compare`);
+      status.textContent = result.message;
+      return;
+    }
+    const markdown = button.dataset.act === 'receipt-md';
+    const name = exportName(fileName(), `receipt-${record.id}`, markdown ? 'md' : 'json');
+    download(name, markdown ? receiptMarkdown(record) : JSON.stringify(record, null, 2),
+      markdown ? 'text/markdown;charset=utf-8' : 'application/json');
+  } catch (error) {
+    status.textContent = error.message;
+  }
+}
+
+async function openRunConfirm(sectionId, kind = 'run') {
+  const verify = kind === 'verify';
   const { model } = state.plan, dlg = $('confirm');
   const sec = model.sections.find(s => s.id === sectionId);
-  if (!sec || !runnable(model, sectionId)) return;
+  if (!sec || (verify ? !sec.contract : !runnable(model, sectionId))) return;
   const blockers = blockedBy(model, sectionId);
   const listening = await api('GET', '/api/status').then(s => s.watcherConnected, () => true);
   dlg.dataset.sec = sectionId;
-  dlg.innerHTML = `<h3 id="confirm-title">Run “${esc(sec.heading)}”?</h3>`
-    + '<p>Claude will work through the unchecked steps in this section and tick them off. It still asks permission in Claude Code before running anything that needs it.</p>'
+  dlg.dataset.kind = kind;
+  dlg.innerHTML = `<h3 id="confirm-title">${verify ? 'Verify' : 'Run'} “${esc(sec.heading)}”?</h3>`
+    + (verify ? '<p>Claude will check the current acceptance criteria and update only their checkboxes and evidence in the plan. It will stop if a check fails. Tool permissions still apply.</p>'
+      : '<p>Claude will work through the unchecked steps in this section and tick them off. It still asks permission in Claude Code before running anything that needs it.</p>')
     + (blockers.length ? `<p class="warn">Not finished yet: ${esc(blockers.join(', '))}. This section depends on ${blockers.length === 1 ? 'it' : 'them'}. You can still queue it.</p>` : '')
     + (listening ? '' : '<p class="hint">Claude is not watching this plan right now. Start <code>/plan-live</code> in Claude Code, then press Apply.</p>')
-    + '<p class="hint">Queued runs go out with your next Apply.</p>'
-    + '<div class="actions"><button class="btn" data-act="run-cancel">Cancel</button><button class="btn yes" data-act="run-confirm">Queue run</button></div>';
+    + '<p class="hint">Queued requests go out with your next Apply.</p>'
+    + `<div class="actions"><button class="btn" data-act="run-cancel">Cancel</button><button class="btn yes" data-act="run-confirm">Queue ${verify ? 'verification' : 'run'}</button></div>`;
   dlg.showModal();
 }
 
@@ -672,8 +697,8 @@ async function queueRun() {
   const dlg = $('confirm'), sectionId = dlg.dataset.sec;
   dlg.close();
   try {
-    await api('POST', '/api/comments', { anchor: { sectionId }, kind: 'run' });
-    toast('Run queued. Press Apply to send it to Claude.');
+    await api('POST', '/api/comments', { anchor: { sectionId }, kind: dlg.dataset.kind });
+    toast(`${dlg.dataset.kind === 'verify' ? 'Verification' : 'Run'} queued. Press Apply to send it to Claude.`);
   } catch (e) {
     toast(e.message);
   }
@@ -685,6 +710,10 @@ const revisionAction = action => async el => {
 
 Object.assign(actions, {
   apply: applyBatch,
+  'receipt-md': receiptAction,
+  'receipt-json': receiptAction,
+  'compare-receipt': receiptAction,
+  verify: el => openRunConfirm(el.dataset.sec, 'verify'),
   run: el => openRunConfirm(el.dataset.sec),
   view: el => setView(el.dataset.view),
   'phone-comment': () => openComposer(),

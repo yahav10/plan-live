@@ -1,3 +1,4 @@
+import { completionReceipt, compareReceipt, gitSnapshot } from './receipts.mjs';
 import http from 'node:http';
 import { readFileSync, writeFileSync, existsSync, watch } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -212,6 +213,14 @@ export async function createPlanServer({ planPath, port = 0, key = randomBytes(3
     try {
       if (route === 'GET /api/plan') return json(res, 200, planPayload());
       if (route === 'GET /api/review') return json(res, 200, reviewPayload());
+      if ((m = url.pathname.match(/^\/api\/receipts\/([\w-]+)\/compare$/)) && req.method === 'GET') {
+        const comment = store.state.comments.find(item => item.id === m[1]);
+        const receipt = comment?.resolution?.receipt;
+        if (!receipt) throw new StoreError(404, 'Receipt not found');
+        const git = await gitSnapshot(planPath);
+        const section = syncNow() && model.sections.find(item => item.id === comment.anchor.sectionId);
+        return json(res, 200, { message: compareReceipt(receipt, section, git) });
+      }
       if (route === 'GET /api/status') return json(res, 200, status());
       if (route === 'GET /api/source') { syncNow(); return json(res, 200, { text }); }
       if (route === 'GET /events') {
@@ -223,7 +232,11 @@ export async function createPlanServer({ planPath, port = 0, key = randomBytes(3
         return;
       }
       if (route === 'POST /api/comments') {
-        const c = store.addComment(await readBody(req));
+        const input = await readBody(req);
+        if (input?.kind === 'verify' && !model.sections.some(s => s.id === input.anchor?.sectionId && s.contract)) {
+          throw new StoreError(400, 'Verify requires a task with acceptance criteria');
+        }
+        const c = store.addComment(input);
         broadcastReview();
         return json(res, 201, c);
       }
@@ -242,8 +255,13 @@ export async function createPlanServer({ planPath, port = 0, key = randomBytes(3
       if (route === 'GET /api/wait') return wait(res, url.searchParams.has('nowait'));
       if (route === 'POST /api/resolve') {
         const { commentId, status: st, note } = await readBody(req);
-        syncNow();
-        const r = store.resolve(commentId, st, note ?? '');
+        const request = store.state.comments.find(comment => comment.id === commentId);
+        const capture = st === 'resolved' && request?.status === 'queued' && ['run', 'verify'].includes(request.kind);
+        const git = capture ? await gitSnapshot(planPath) : null;
+        const available = syncNow();
+        const section = capture && available && !request.orphaned && model.sections.find(item => item.id === request.anchor.sectionId);
+        const receipt = section ? completionReceipt(section, git) : undefined;
+        const r = store.resolve(commentId, st, note ?? '', receipt);
         if (r.batchDone) recordRevisions(r.batchDone);
         broadcastReview();
         return json(res, 200, r.comment);

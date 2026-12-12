@@ -1,4 +1,5 @@
 import { test, expect } from './fixture.mjs';
+import { readFileSync } from 'node:fs';
 
 async function addComment(page, text) {
   await page.locator('[data-task="task-1-parser/implement-parse"] .t').click();
@@ -80,4 +81,59 @@ test('a task section can be queued to run: confirm, warning about unfinished dep
   await expect(t2.locator('.run')).toHaveText('Running…');
   const batch = await plan.api('GET', '/api/wait?nowait=1');
   expect(batch.text).toMatch(/run on § task-2-server/);
+});
+
+test('Verify shows proof and queues only verification even after completion', async ({ page, plan }) => {
+  plan.write(`### Task 1: Deploy
+- [x] Publish
+#### Acceptance criteria
+- [x] English
+- [x] Hebrew
+#### Evidence
+- English: HTTP 200
+### Task 2: Cleanup
+- [ ] Clean`);
+  await page.goto(plan.url);
+  const card = page.locator('.verification');
+  await expect(card).toHaveCount(1);
+  await expect(card.locator('summary')).toContainText('1/2');
+  await card.locator('summary').click();
+  await expect(card).toContainText('HTTP 200');
+  await expect(card).toContainText('Missing evidence');
+  for (const width of [375, 768, 1440]) {
+    await page.setViewportSize({ width, height: 850 });
+    expect(await card.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  }
+  await card.locator('button').click();
+  await page.getByRole('button', { name: 'Queue verification' }).click();
+  await expect(card.locator('button')).toBeDisabled();
+  await page.locator('.apply').click();
+  await expect(card.locator('button')).toHaveText('Verifying…');
+  const batch = await plan.api('GET', '/api/wait?nowait=1');
+  expect(batch.text).toContain('Verification only');
+  expect(batch.text).toContain('Evidence missing for criteria on lines 5');
+  expect(batch.text).not.toContain('Execute this section');
+  plan.write(plan.read().replace('English: HTTP 200', 'English: HTTP 200\n- Hebrew: HTTP 200'));
+  await plan.api('POST', '/api/resolve', { commentId: batch.comments[0].id, status: 'resolved', note: 'Both passed' });
+  await expect(card.locator('summary')).toContainText('2/2');
+  await expect(card.locator('button')).toBeEnabled();
+  await page.reload();
+  const receipt = page.locator('[data-receipt]');
+  await receipt.locator('summary').click();
+  await expect(receipt).toContainText('Hebrew: HTTP 200');
+  for (const extension of ['json', 'md']) {
+    const pending = page.waitForEvent('download');
+    await receipt.locator(`[data-act=receipt-${extension}]`).click();
+    const file = await pending;
+    expect(file.suggestedFilename().endsWith("." + extension)).toBe(true);
+    const content = readFileSync(await file.path(), 'utf8');
+    if (extension === 'json') expect(JSON.parse(content).complete).toBe(true);
+    else expect(content).toContain('Hebrew: HTTP 200');
+  }
+  plan.write(plan.read().replace('Hebrew: HTTP 200', 'Hebrew: HTTP 503'));
+  await expect(page.locator('.verification')).toContainText('503');
+  await receipt.evaluate(panel => { panel.open = true; });
+  await receipt.locator('[data-act=compare-receipt]').click();
+  await expect(receipt.locator('[role=status]')).toContainText('changed');
+  await expect(receipt).toContainText('Hebrew: HTTP 200');
 });
